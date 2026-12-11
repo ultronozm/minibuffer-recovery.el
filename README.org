@@ -1,0 +1,107 @@
+#+title: minibuffer-recovery: Recover unfinished minibuffer input
+#+author: Paul D. Nelson
+
+Accidentally press =C-g= while writing a long minibuffer answer?  This
+package keeps a separate history from which you can retrieve it.
+It works with ordinary text prompts, such as =agent-shell-prompt-steer=,
+as well as completion prompts, without requiring a completion framework.
+
+* Installation
+
+Requires Emacs 29.1 or later.  Install from this repository with your
+preferred package manager (=package-vc-install=, straight, Elpaca, ...).
+For example, with Elpaca:
+
+#+begin_src emacs-lisp
+(use-package minibuffer-recovery
+  :ensure (:host github :repo "ultronozm/minibuffer-recovery.el")
+  :demand t
+  :config
+  (minibuffer-recovery-mode 1))
+#+end_src
+
+Alternatively, put a local checkout on your =load-path=:
+
+#+begin_src emacs-lisp
+(add-to-list 'load-path "/path/to/minibuffer-recovery.el")
+(require 'minibuffer-recovery)
+(minibuffer-recovery-mode 1)
+#+end_src
+
+* Usage
+
+Bind the recovery command in the minibuffer:
+
+#+begin_src emacs-lisp
+(keymap-set minibuffer-local-map "C-c r" #'minibuffer-recovery-restore)
+#+end_src
+
+After cancelling an answer, reopen its prompt and press =C-c r=.  Choose
+an entry to replace the current input.  The chooser shows the original
+prompt alongside the text, newest first; =RET= selects the newest entry
+by default.  Multiline text is shown with escaped newlines in the chooser
+and restored exactly.  You can also restore text into a different prompt.
+
+Cancelling the chooser leaves your current input alone.  Normal minibuffer
+undo restores the input that recovery replaced.  The chooser does not add
+its own input to recovery history.
+
+Alternatively, use =C-u M-n=:
+
+#+begin_src emacs-lisp
+(keymap-set minibuffer-local-map "M-n" #'minibuffer-recovery-next-history)
+#+end_src
+
+This changes plain =C-u M-n= from advancing four history entries to opening
+recovery.  =M-n= and explicit numeric arguments still work normally;
+=M-4 M-n= advances four entries.  The mode itself installs no bindings.
+Minibuffer maps that override these keys may need their own binding.
+
+* What is saved
+
+- Both accepted and cancelled nonempty inputs, with their original prompts.
+- Up to =minibuffer-recovery-history-length= entries (default 100).
+  Identical prompt/text pairs are moved to the front.
+- Nothing from password prompts, prompts whose history argument is =t=,
+  or prompts that bind =history-add-new-input= to =nil=.
+
+Completed answers are included deliberately: the exit hook covers both
+successful and cancelled reads without changing the commands that read
+input.  This also means initial/default text left in a prompt can be saved
+without you having edited it.
+
+Recovery history is kept in memory and is not automatically registered
+with Savehist.  Other ordinary prompts can still contain sensitive text;
+=M-x minibuffer-recovery-clear= forgets all saved entries.  Setting the
+history length to zero stops recording.  Disabling the mode also stops
+recording but leaves existing entries available.
+
+The package recovers text, not the execution state of the original
+command.  For resuming Vertico completion sessions, see Vertico's
+=vertico-repeat= extension.  That extension does not cover ordinary
+=read-string= prompts.
+
+* Development
+
+Run the batch checks:
+
+#+begin_src sh
+emacs -Q --batch -L . -l minibuffer-recovery-test.el -f ert-run-tests-batch-and-exit
+emacs -Q --batch -L . --eval '(setq byte-compile-error-on-warn t)' -f batch-byte-compile minibuffer-recovery.el
+#+end_src
+
+The minibuffer integration tests need an interactive Emacs.  Run them in
+a fresh terminal session (the process exits after reporting results):
+
+#+begin_src sh
+emacs -Q -nw -L . -l minibuffer-recovery-test.el \
+  --eval '(let ((stats (ert-run-tests-batch t)))
+            (kill-emacs (if (zerop (ert-stats-completed-unexpected stats)) 0 1)))'
+#+end_src
+
+Batch mode skips those tests because its minibuffer reads standard input
+instead of running the interactive minibuffer command loop.
+
+* License
+
+GPL version 3 or later.  See [[file:COPYING][COPYING]].
